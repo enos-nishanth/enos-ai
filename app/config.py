@@ -1,0 +1,20 @@
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "mock")
+
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+
+LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
+
+MAX_INPUT_TOKENS = 3000
+MAX_OUTPUT_TOKENS = 1000
+
+
+DB_HOST = os.getenv("DB_HOST")
+DB_PORT = int(os.getenv("DB_PORT", "3306"))
+DB_NAME = os.getenv("DB_NAME")
+DB_USER = os.getenv("DB_USER")
+DB_PASSWORD = os.getenv("DB_PASSWORD", "")
