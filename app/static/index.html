@@ -4,213 +4,314 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>ENOS.AI</title>
-
     <style>
+        :root {
+            --ink: #16232e;
+            --muted: #5b6b78;
+            --paper: #eef2f1;
+            --card: #ffffff;
+            --line: #d5dddb;
+            --accent: #0f6e68;
+        }
         * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+        body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+        main { max-width: 800px; height: 100dvh; margin: auto; padding: 16px 20px; display: flex; flex-direction: column; }
+        header { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+        h1 { margin: 0 auto 0 0; font: 600 26px Georgia, serif; }
+        #user-name { color: var(--muted); overflow-wrap: anywhere; }
+        input, button { font: inherit; padding: 12px 14px; border-radius: 10px; }
+        input { width: 100%; min-width: 0; border: 1px solid var(--line); background: var(--card); }
+        button { border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+        button.plain { background: none; color: var(--accent); }
+        button:disabled { opacity: 0.5; cursor: default; }
+        input:focus-visible, button:focus-visible { outline: 3px solid #e0a526; outline-offset: 2px; }
 
-        body {
-            font-family: Arial, sans-serif;
-            background: #f4f6f9;
-            margin: 0;
-        }
+        #auth { width: 100%; max-width: 360px; margin: auto; }
+        #auth form { display: flex; flex-direction: column; gap: 12px; }
+        #auth .plain { border: 0; margin-top: 8px; width: 100%; }
 
-        main {
-            max-width: 800px;
-            height: 100dvh;
-            margin: auto;
-            padding: 20px;
-            display: flex;
-            flex-direction: column;
-        }
-
-        #messages {
-            flex: 1;
-            overflow-y: auto;
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-            padding: 16px 0;
-        }
-
-        .message {
-            padding: 12px 16px;
-            border-radius: 14px;
-            max-width: 80%;
-            white-space: pre-wrap;
-            overflow-wrap: anywhere;
-        }
-
-        .user {
-            align-self: flex-end;
-            background: #2563eb;
-            color: white;
-        }
-
-        .assistant {
-            align-self: flex-start;
-            background: white;
-        }
-
-        form {
-            display: flex;
-            gap: 10px;
-        }
-
-        input {
-            flex: 1;
-            min-width: 0;
-            padding: 14px;
-            border: 1px solid #ddd;
-            border-radius: 10px;
-        }
-
-        button {
-            background: #2563eb;
-            color: white;
-            border: none;
-            border-radius: 10px;
-            padding: 14px;
-            cursor: pointer;
-        }
-
-        button:disabled {
-            opacity: 0.5;
-        }
-
-        #status {
-            color: #64748b;
-            font-size: 14px;
-        }
-        .assistant {
-            white-space: normal;
-            }
-
-      .assistant table {
-            display: block;
-            max-width: 100%;
-            overflow-x: auto;
-            border-collapse: collapse;
-      }
-
-      .assistant th,
-      .assistant td {
-            border: 1px solid #ddd;
-            padding: 10px;
-      }
-
-      .assistant th {
-            background: #f1f5f9;
-      }
-
-      .assistant pre {
-            background: #f3f4f6;
-            padding: 12px;
-            border-radius: 8px;
-            overflow-x: auto;
-      }
+        #chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+        #messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 16px 0; }
+        .message { padding: 12px 16px; border-radius: 14px; max-width: 85%; overflow-wrap: anywhere; }
+        .user { align-self: flex-end; background: var(--accent); color: #fff; white-space: pre-wrap; }
+        .assistant { align-self: flex-start; background: var(--card); border: 1px solid var(--line); }
+        .assistant table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+        .assistant th, .assistant td { border: 1px solid var(--line); padding: 8px 10px; }
+        .assistant pre { background: var(--paper); padding: 12px; border-radius: 8px; overflow-x: auto; }
+        #chat-form { display: flex; gap: 10px; }
+        .status { color: var(--muted); font-size: 14px; min-height: 21px; margin: 8px 0; }
+        #messages { gap: 20px; }
+        .assistant { align-self: stretch; max-width: 100%; background: none; border: 0; padding: 0 4px; line-height: 1.7; }
+        .assistant pre { background: #fff; border: 1px solid var(--line); }
+        #chat-form { align-items: flex-end; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 8px; }
+        #prompt { flex: 1; min-width: 0; border: 0; resize: none; max-height: 160px; font: inherit; color: inherit; background: none; padding: 10px; }
+        #chat-form:focus-within { border-color: var(--accent); }
+        #empty { margin: auto; text-align: center; font: 24px Georgia, serif; }
+        #messages:not(:empty) + #empty { display: none; }
+        #messages:empty { display: none; }
+        .dots { display: flex; gap: 5px; align-items: center; color: var(--muted); }
+        .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: blink 1.2s infinite; }
+        .dots i:nth-child(2) { animation-delay: .2s; }
+        .dots i:nth-child(3) { animation-delay: .4s; margin-right: 6px; }
+        @keyframes blink { 0%, 80%, 100% { opacity: .2; } 40% { opacity: 1; } }
+        @media (prefers-reduced-motion: reduce) { .dots i { animation: none; } }
     </style>
 </head>
-
 <body>
-    <main>
+<main>
+    <header>
         <h1>ENOS.AI</h1>
+        <span id="user-name"></span>
+        <button id="logout" class="plain" type="button" hidden>Log out</button>
+    </header>
 
-        <div id="messages" aria-live="polite"></div>
-
-        <p id="status" role="status"></p>
-
-        <form id="chat-form">
-            <input id="prompt" type="text"
-                   placeholder="Type your message..."
-                   aria-label="Your message" required>
-            <button id="send" type="submit">Send</button>
+    <section id="auth" hidden>
+        <h2 id="auth-title">Log in</h2>
+        <form id="auth-form">
+            <input id="name" type="text" placeholder="Name" aria-label="Name" maxlength="100" autocomplete="name" hidden>
+            <input id="email" type="email" placeholder="Email" aria-label="Email" autocomplete="email" required>
+            <input id="password" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password" required>
+            <button id="auth-submit" type="submit">Log in</button>
         </form>
-    </main>
-    <script src="https://cdn.jsdelivr.net/npm/marked@18.4.4/lib/marked.umd.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js"></script>
+        <p id="auth-status" class="status" role="status"></p>
+        <button id="switch" class="plain" type="button">New here? Create an account</button>
+    </section>
 
-    <script>
-        const conversation = [];
+    <section id="chat" hidden>
+        <div id="messages"></div>
+        <div id="empty">What can I help you with?</div>
+        <p id="status" class="status" role="status"></p>
+        <form id="chat-form">
+            <textarea id="prompt" rows="1" placeholder="Message ENOS.AI" aria-label="Your message" required></textarea>
+            <button id="send" type="submit">Send</button>
+            <button id="stop" class="plain" type="button" hidden>Skip</button>
+        </form>
+    </section>
+</main>
 
-        const messages = document.getElementById("messages");
-        const form = document.getElementById("chat-form");
-        const input = document.getElementById("prompt");
-        const send = document.getElementById("send");
-        const status = document.getElementById("status");
+<script src="https://cdn.jsdelivr.net/npm/marked@18.4.4/lib/marked.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js"></script>
+<script>
+    const $ = (id) => document.getElementById(id);
+    let token = localStorage.getItem("token");
+    let registering = false;
 
-        function addMessage(role, content) {
-            const message = document.createElement("div");
+    function errorText(data, fallback) {
+        if (typeof data.detail === "string") return data.detail;
+        if (Array.isArray(data.detail)) return data.detail.map((e) => e.msg).join(", ");
+        return fallback;
+    }
 
-            message.className = `message ${role}`;
-            if (role === "assistant" && window.marked && window.DOMPurify) {
-                  message.innerHTML = DOMPurify.sanitize(
-                        marked.parse(content),
-                        { FORBID_TAGS: ["img", "iframe", "style", "form"] }
-                  );
-            } else {
-                  message.textContent = content;
-            }
-            messages.appendChild(message);
-            messages.scrollTop = messages.scrollHeight;
+    async function api(url, options = {}) {
+        const headers = { ...options.headers };
+        if (token) headers.Authorization = `Bearer ${token}`;
+
+        const response = await fetch(url, { ...options, headers });
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+            const error = new Error(errorText(data, "Request failed. Try again."));
+            error.status = response.status;
+            throw error;
         }
+        return data;
+    }
 
-        form.addEventListener("submit", async (event) => {
-            event.preventDefault();
+    function showAuth(message = "") {
+        $("auth").hidden = false;
+        $("chat").hidden = true;
+        $("logout").hidden = true;
+        $("user-name").textContent = "";
+        $("auth-status").textContent = message;
+    }
 
-            const prompt = input.value.trim();
+    async function showChat() {
+        const user = await api("/auth/me");
+        const history = await api("/chat/history");
+        $("user-name").textContent = user.name;
+        $("messages").replaceChildren();
+        $("auth").hidden = true;
+        $("chat").hidden = false;
+        $("logout").hidden = false;
+        for (const item of history) {
+            const element = addMessage(item.role, item.content);
+            if (item.role === "assistant") render(element, item.content);
+        }
+        scrollDown();
+        $("prompt").focus();
+    }
 
-            if (!prompt || send.disabled) return;
+    function logout(message = "") {
+        token = null;
+        localStorage.removeItem("token");
+        $("messages").replaceChildren();
+        $("status").textContent = "";
+        $("prompt").value = "";
+        showAuth(message);
+    }
 
-            input.value = "";
-            send.disabled = true;
+    $("logout").addEventListener("click", () => logout());
 
-            addMessage("user", prompt);
-            status.textContent = "Thinking...";
+    $("switch").addEventListener("click", () => {
+        registering = !registering;
+        const label = registering ? "Create account" : "Log in";
+        $("auth-title").textContent = label;
+        $("auth-submit").textContent = label;
+        $("switch").textContent = registering ? "Have an account? Log in" : "New here? Create an account";
+        $("name").hidden = !registering;
+        $("name").required = registering;
+        $("password").minLength = registering ? 8 : 0;
+        $("password").autocomplete = registering ? "new-password" : "current-password";
+        $("auth-status").textContent = "";
+    });
 
-            try {
-                const response = await fetch("/chat", {
+    $("auth-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        $("auth-submit").disabled = true;
+        $("auth-status").textContent = "Please wait...";
+
+        const email = $("email").value.trim();
+        const password = $("password").value;
+
+        try {
+            if (registering) {
+                await api("/auth/register", {
                     method: "POST",
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-                    body: JSON.stringify({
-                        prompt: prompt,
-                        history: conversation
-                    })
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ name: $("name").value.trim(), email, password })
                 });
-
-                const data = await response.json();
-
-                if (!response.ok) {
-                    throw new Error(
-                        typeof data.detail === "string"
-                        ? data.detail
-                        : "Request failed"
-                    );
-                }
-
-                addMessage("assistant", data.response);
-
-                conversation.push({
-                    role: "user",
-                    content: prompt
-                });
-
-                conversation.push({
-                    role: "assistant",
-                    content: data.response
-                });
-
-                status.textContent = "";
-
-            } catch (error) {
-                status.textContent = error.message;
-                input.value = prompt;
-            } finally {
-                send.disabled = false;
-                input.focus();
+                $("switch").click();
             }
+
+            // Login expects form data, with the email sent as "username"
+            const data = await api("/auth/login", {
+                method: "POST",
+                body: new URLSearchParams({ username: email, password })
+            });
+            token = data.access_token;
+            localStorage.setItem("token", token);
+            $("password").value = "";
+            await showChat();
+        } catch (error) {
+            $("auth-status").textContent = error.message;
+        } finally {
+            $("auth-submit").disabled = false;
+        }
+    });
+
+    let skipTyping = false;
+
+    function scrollDown() {
+        $("messages").scrollTop = $("messages").scrollHeight;
+    }
+
+    function render(element, content) {
+        if (window.marked && window.DOMPurify) {
+            element.innerHTML = DOMPurify.sanitize(
+                marked.parse(content),
+                { FORBID_TAGS: ["img", "iframe", "style", "form"] }
+            );
+        } else {
+            element.style.whiteSpace = "pre-wrap";
+            element.textContent = content;
+        }
+    }
+
+    function addMessage(role, content) {
+        const message = document.createElement("div");
+        message.className = `message ${role}`;
+        message.textContent = content;
+        $("messages").appendChild(message);
+        scrollDown();
+        return message;
+    }
+
+    // Reveals a finished reply a few words at a time
+    async function typeOut(element, content) {
+        const parts = content.split(/(\s+)/);
+        const step = Math.max(2, Math.ceil(parts.length / 250));
+        const instant = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const box = $("messages");
+
+        skipTyping = false;
+        $("stop").hidden = instant;
+
+        for (let i = step; !instant && !skipTyping && i < parts.length && element.isConnected; i += step) {
+            const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+            render(element, parts.slice(0, i).join(""));
+            if (atBottom) scrollDown();
+            await new Promise((resolve) => setTimeout(resolve, 30));
+        }
+        render(element, content);
+        $("stop").hidden = true;
+    }
+
+    $("stop").addEventListener("click", () => { skipTyping = true; });
+
+    $("prompt").addEventListener("input", () => {
+        const box = $("prompt");
+        box.style.height = "auto";
+        box.style.height = `${box.scrollHeight}px`;
+    });
+
+    $("prompt").addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+            event.preventDefault();
+            $("chat-form").requestSubmit();
+        }
+    });
+
+    $("chat-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const prompt = $("prompt").value.trim();
+        if (!prompt || $("send").disabled) return;
+
+        const sentWith = token;
+        $("prompt").value = "";
+        $("send").disabled = true;
+        addMessage("user", prompt);
+        $("status").textContent = "";
+        $("prompt").style.height = "auto";
+
+        const reply = addMessage("assistant", "");
+        reply.innerHTML = '<div class="dots" role="status"><i></i><i></i><i></i>Thinking</div>';
+        scrollDown();
+
+        try {
+            const data = await api("/chat", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ prompt })
+            });
+            if (token !== sentWith) return; // logged out while waiting
+
+            await typeOut(reply, data.response);
+            if (token !== sentWith) return;
+            $("status").textContent = "";
+        } catch (error) {
+            if (token !== sentWith) return;
+            reply.remove();
+            if (error.status === 401) {
+                logout("Your session expired. Log in again.");
+            } else {
+                $("status").textContent = error.message;
+                $("prompt").value = prompt;
+            }
+        } finally {
+            $("send").disabled = false;
+        }
+    });
+
+    // Stay logged in after a page refresh
+    if (token) {
+        showChat().catch((error) => {
+            if (error.status === 401) logout("Your session expired. Log in again.");
+            else showAuth(error.message);
         });
-    </script>
+    } else {
+        showAuth();
+    }
+</script>
 </body>
 </html>
