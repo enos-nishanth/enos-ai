@@ -1,14 +1,16 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.config import ACCESS_TOKEN_EXPIRE_MINUTES, COOKIE_SECURE
 from app.database import get_db
 from app.models.user import User
-from app.schemas.auth import RegisterRequest, UserResponse, TokenResponse
+from app.schemas.auth import RegisterRequest, UserResponse
 from app.security import (
-    password_hash, DUMMY_HASH, create_access_token, get_current_user
+    password_hash, DUMMY_HASH, COOKIE_NAME,
+    create_access_token, get_current_user,
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -31,8 +33,9 @@ def register(data: RegisterRequest, db: Session = Depends(get_db)):
     return user
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post("/login", response_model=UserResponse)
 def login(
+    response: Response,
     form: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
@@ -43,7 +46,22 @@ def login(
     if not user or not valid:
         raise HTTPException(status_code=401, detail="Incorrect email or password")
 
-    return TokenResponse(access_token=create_access_token(user.id))
+    response.set_cookie(
+        key=COOKIE_NAME,
+        value=create_access_token(user.id),
+        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        httponly=True,
+        secure=COOKIE_SECURE,
+        samesite="lax",
+    )
+    return user
+
+
+@router.post("/logout", status_code=204)
+def logout(response: Response):
+    response.delete_cookie(
+        COOKIE_NAME, httponly=True, secure=COOKIE_SECURE, samesite="lax"
+    )
 
 
 @router.get("/me", response_model=UserResponse)

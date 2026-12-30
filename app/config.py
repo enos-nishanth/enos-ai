@@ -12,6 +12,7 @@ LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
 MAX_INPUT_TOKENS = 3000
 MAX_OUTPUT_TOKENS = 1000
 
+COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
 
 DB_HOST = os.getenv("DB_HOST")
 DB_PORT = int(os.getenv("DB_PORT", "3306"))

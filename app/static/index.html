@@ -56,6 +56,26 @@
         .dots i:nth-child(3) { animation-delay: .4s; margin-right: 6px; }
         @keyframes blink { 0%, 80%, 100% { opacity: .2; } 40% { opacity: 1; } }
         @media (prefers-reduced-motion: reduce) { .dots i { animation: none; } }
+        :root { --accent: #5b4be1; --accent2: #c0399f; --paper: #f7f6fc; --ink: #1d1a33; --muted: #66627f; --line: #e1def0; color-scheme: light dark; }
+        @media (prefers-color-scheme: dark) {
+            :root { --paper: #15131f; --card: #211e30; --ink: #eeecf8; --muted: #a7a2c2; --line: #35314a; }
+            button.plain { color: #b3a9ff; }
+        }
+        h1 { font: 800 26px system-ui, sans-serif; background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        #send, #auth-submit, .user { background: linear-gradient(135deg, var(--accent), var(--accent2)); border: 0; color: #fff; }
+        .user { border-radius: 18px 18px 4px 18px; }
+        input { color: inherit; }
+        .assistant pre { background: var(--card); margin: 0; }
+        .assistant th { background: var(--card); }
+        #chat-form { box-shadow: 0 6px 24px rgb(91 75 225 / .15); }
+        #chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; font: 15px system-ui, sans-serif; }
+        #chips button { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 20px; padding: 8px 14px; }
+        #chips button:hover { border-color: var(--accent); }
+        .code { position: relative; margin: 12px 0; }
+        .code pre { padding-top: 40px; }
+        .copy { background: var(--card); color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 3px 10px; font-size: 13px; }
+        .code .copy { position: absolute; top: 6px; right: 6px; }
+        .typing > :last-child::after { content: " \25CF"; color: var(--accent); }
     </style>
 </head>
 <body>
@@ -80,7 +100,13 @@
 
     <section id="chat" hidden>
         <div id="messages"></div>
-        <div id="empty">What can I help you with?</div>
+        <div id="empty">What can I help you with?
+            <div id="chips">
+                <button type="button">Explain FastAPI dependencies</button>
+                <button type="button">Plan my study day</button>
+                <button type="button">Give me a project idea</button>
+            </div>
+        </div>
         <p id="status" class="status" role="status"></p>
         <form id="chat-form">
             <textarea id="prompt" rows="1" placeholder="Message ENOS.AI" aria-label="Your message" required></textarea>
@@ -94,7 +120,8 @@
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js"></script>
 <script>
     const $ = (id) => document.getElementById(id);
-    let token = localStorage.getItem("token");
+    let session = 0; // changes on logout, so late replies are ignored
+    localStorage.removeItem("token"); // left over from the old version
     let registering = false;
 
     function errorText(data, fallback) {
@@ -104,10 +131,7 @@
     }
 
     async function api(url, options = {}) {
-        const headers = { ...options.headers };
-        if (token) headers.Authorization = `Bearer ${token}`;
-
-        const response = await fetch(url, { ...options, headers });
+        const response = await fetch(url, options);
         const data = await response.json().catch(() => ({}));
 
         if (!response.ok) {
@@ -136,15 +160,23 @@
         $("logout").hidden = false;
         for (const item of history) {
             const element = addMessage(item.role, item.content);
-            if (item.role === "assistant") render(element, item.content);
+            if (item.role === "assistant") {
+                render(element, item.content);
+                addCopyButtons(element, item.content);
+            }
         }
         scrollDown();
         $("prompt").focus();
     }
 
-    function logout(message = "") {
-        token = null;
-        localStorage.removeItem("token");
+    async function logout(message = "") {
+        try {
+            await api("/auth/logout", { method: "POST" });
+        } catch {
+            $("status").textContent = "Couldn't log out. Try again.";
+            return;
+        }
+        session++;
         $("messages").replaceChildren();
         $("status").textContent = "";
         $("prompt").value = "";
@@ -185,12 +217,10 @@
             }
 
             // Login expects form data, with the email sent as "username"
-            const data = await api("/auth/login", {
+            await api("/auth/login", {
                 method: "POST",
                 body: new URLSearchParams({ username: email, password })
             });
-            token = data.access_token;
-            localStorage.setItem("token", token);
             $("password").value = "";
             await showChat();
         } catch (error) {
@@ -227,6 +257,40 @@
         return message;
     }
 
+    function copyButton(label, text) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "copy";
+        button.textContent = label;
+        button.addEventListener("click", async () => {
+            try {
+                await navigator.clipboard.writeText(text);
+                button.textContent = "Copied";
+            } catch {
+                button.textContent = "Couldn't copy";
+            }
+            setTimeout(() => { button.textContent = label; }, 1500);
+        });
+        return button;
+    }
+
+    // Adds copy buttons to a finished reply and its code blocks
+    function addCopyButtons(element, content) {
+        for (const pre of element.querySelectorAll("pre")) {
+            const wrapper = document.createElement("div");
+            wrapper.className = "code";
+            pre.replaceWith(wrapper);
+            wrapper.append(pre, copyButton("Copy code", pre.textContent));
+        }
+        element.appendChild(copyButton("Copy", content));
+    }
+
+    $("chips").addEventListener("click", (event) => {
+        if (event.target.tagName !== "BUTTON" || $("send").disabled) return;
+        $("prompt").value = event.target.textContent;
+        $("chat-form").requestSubmit();
+    });
+
     // Reveals a finished reply a few words at a time
     async function typeOut(element, content) {
         const parts = content.split(/(\s+)/);
@@ -236,6 +300,7 @@
 
         skipTyping = false;
         $("stop").hidden = instant;
+        element.classList.add("typing");
 
         for (let i = step; !instant && !skipTyping && i < parts.length && element.isConnected; i += step) {
             const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
@@ -243,7 +308,9 @@
             if (atBottom) scrollDown();
             await new Promise((resolve) => setTimeout(resolve, 30));
         }
+        element.classList.remove("typing");
         render(element, content);
+        addCopyButtons(element, content);
         $("stop").hidden = true;
     }
 
@@ -267,7 +334,7 @@
         const prompt = $("prompt").value.trim();
         if (!prompt || $("send").disabled) return;
 
-        const sentWith = token;
+        const sentWith = session;
         $("prompt").value = "";
         $("send").disabled = true;
         addMessage("user", prompt);
@@ -284,13 +351,13 @@
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ prompt })
             });
-            if (token !== sentWith) return; // logged out while waiting
+            if (session !== sentWith) return; // logged out while waiting
 
             await typeOut(reply, data.response);
-            if (token !== sentWith) return;
+            if (session !== sentWith) return;
             $("status").textContent = "";
         } catch (error) {
-            if (token !== sentWith) return;
+            if (session !== sentWith) return;
             reply.remove();
             if (error.status === 401) {
                 logout("Your session expired. Log in again.");
@@ -304,14 +371,9 @@
     });
 
     // Stay logged in after a page refresh
-    if (token) {
-        showChat().catch((error) => {
-            if (error.status === 401) logout("Your session expired. Log in again.");
-            else showAuth(error.message);
-        });
-    } else {
-        showAuth();
-    }
+    showChat().catch((error) => {
+        showAuth(error.status === 401 ? "" : error.message);
+    });
 </script>
 </body>
 </html>

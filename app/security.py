@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import jwt
 from fastapi import Depends, HTTPException
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import APIKeyCookie
 from pwdlib import PasswordHash
 from sqlalchemy.orm import Session
 
@@ -12,7 +12,9 @@ from app.models.user import User
 
 password_hash = PasswordHash.recommended()
 DUMMY_HASH = password_hash.hash("dummy-password")
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
+
+COOKIE_NAME = "access_token"
+cookie_scheme = APIKeyCookie(name=COOKIE_NAME, auto_error=False)
 
 
 def create_access_token(user_id: int) -> str:
@@ -25,14 +27,12 @@ def create_access_token(user_id: int) -> str:
 
 
 def get_current_user(
-    token: str = Depends(oauth2_scheme),
+    token: str | None = Depends(cookie_scheme),
     db: Session = Depends(get_db),
 ) -> User:
-    error = HTTPException(
-        status_code=401,
-        detail="Invalid or expired token",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+    error = HTTPException(status_code=401, detail="Not logged in or session expired")
+    if not token:
+        raise error
     try:
         payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
         user_id = int(payload["sub"])
