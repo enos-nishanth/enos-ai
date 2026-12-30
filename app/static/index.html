@@ -85,6 +85,10 @@
         #memories div { display: flex; align-items: center; gap: 4px; font-size: 14px; }
         #memories span { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 6px 8px; }
         #memories button { background: none; border: 0; color: var(--ink); padding: 8px; }
+        #file-chip { align-self: flex-start; margin-bottom: 8px; }
+        #chat-form .icon { background: none; border: 0; color: inherit; padding: 10px; }
+        #chat-form .icon.recording { background: #d92d20; color: #fff; }
+        .listen { margin-left: 6px; }
     </style>
 </head>
 <body>
@@ -125,8 +129,12 @@
             </div>
         </div>
         <p id="status" class="status" role="status"></p>
+        <button id="file-chip" class="copy" type="button" hidden></button>
+        <input id="file" type="file" accept=".pdf,.docx,.txt,.md" hidden>
         <form id="chat-form">
+            <button id="attach" class="icon" type="button" aria-label="Attach a document">📎</button>
             <textarea id="prompt" rows="1" placeholder="Message ENOS.AI" aria-label="Your message" required></textarea>
+            <button id="mic" class="icon" type="button" aria-label="Record voice">🎤</button>
             <button id="send" type="submit">Send</button>
             <button id="stop" class="plain" type="button" hidden>Skip</button>
         </form>
@@ -199,6 +207,8 @@
         const history = id ? await api(`/conversations/${id}/messages`) : [];
         if (mine !== session) return;
         currentId = id;
+        clearDocument();
+        speechSynthesis.cancel();
         $("drawer").hidden = true;
         $("status").textContent = "";
         $("messages").replaceChildren();
@@ -268,6 +278,8 @@
         }
         session++;
         currentId = null;
+        clearDocument();
+        speechSynthesis.cancel();
         $("list").replaceChildren();
         $("memories").replaceChildren();
         $("messages").replaceChildren();
@@ -375,7 +387,12 @@
             pre.replaceWith(wrapper);
             wrapper.append(pre, copyButton("Copy code", pre.textContent));
         }
-        element.appendChild(copyButton("Copy", content));
+        const listen = document.createElement("button");
+        listen.type = "button";
+        listen.className = "copy listen";
+        listen.textContent = "Listen / stop";
+        listen.onclick = () => speechSynthesis.speaking ? speechSynthesis.cancel() : speak(content);
+        element.append(copyButton("Copy", content), listen);
     }
 
     $("chips").addEventListener("click", (event) => {
@@ -422,12 +439,95 @@
         }
     });
 
+    let attached = null;
+    let recorder = null;
+    let voiceMode = false;
+
+    function speak(text) {
+        speechSynthesis.cancel();
+        const plain = text.replace(/```[\s\S]*?```/g, " code block. ").replace(/[*_#`|>]/g, "");
+        speechSynthesis.speak(new SpeechSynthesisUtterance(plain));
+    }
+
+    function clearDocument() {
+        attached = null;
+        $("file").value = "";
+        $("file-chip").hidden = true;
+    }
+
+    async function upload(url, blob, name) {
+        const body = new FormData();
+        body.append("file", blob, name);
+        return api(url, { method: "POST", body });
+    }
+
+    $("attach").addEventListener("click", () => $("file").click());
+    $("file-chip").addEventListener("click", clearDocument);
+
+    $("file").addEventListener("change", async () => {
+        const file = $("file").files[0];
+        if (!file) return;
+        const mine = session;
+        clearDocument();
+        $("status").textContent = "Reading file...";
+        try {
+            const result = await upload("/documents", file, file.name);
+            if (mine !== session) return;
+            attached = result;
+            $("file-chip").textContent = `📄 ${result.name}  ✕`;
+            $("file-chip").hidden = false;
+            $("status").textContent = "";
+        } catch (error) {
+            showError(error);
+        }
+    });
+
+    $("mic").addEventListener("click", async () => {
+        if (recorder) return recorder.stop();
+        speechSynthesis.cancel();
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const parts = [];
+            const mine = session;
+            recorder = new MediaRecorder(stream);
+            recorder.ondataavailable = (event) => parts.push(event.data);
+            recorder.onstop = async () => {
+                const type = recorder.mimeType;
+                recorder = null;
+                stream.getTracks().forEach((track) => track.stop());
+                $("mic").classList.remove("recording");
+                if (mine !== session) return;
+                $("status").textContent = "Transcribing...";
+                try {
+                    const name = type.includes("mp4") ? "voice.mp4" : "voice.webm";
+                    const result = await upload("/transcribe", new Blob(parts, { type }), name);
+                    if (mine !== session) return;
+                    $("status").textContent = result.text ? "" : "I didn't catch that.";
+                    if (!result.text) return;
+                    $("prompt").value = result.text;
+                    if ($("send").disabled) return;
+                    voiceMode = true;
+                    $("chat-form").requestSubmit();
+                } catch (error) {
+                    showError(error);
+                }
+            };
+            recorder.start();
+            $("mic").classList.add("recording");
+            $("status").textContent = "Listening... tap the mic to send.";
+        } catch {
+            $("status").textContent = "Microphone not available. Check browser permission.";
+        }
+    });
+
     $("chat-form").addEventListener("submit", async (event) => {
         event.preventDefault();
         const prompt = $("prompt").value.trim();
         if (!prompt || $("send").disabled) return;
 
         const sentWith = session;
+        const spoken = voiceMode;
+        voiceMode = false;
         $("prompt").value = "";
         $("send").disabled = true;
         addMessage("user", prompt);
@@ -442,12 +542,18 @@
             const data = await api("/chat", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ prompt, conversation_id: currentId })
+                body: JSON.stringify({
+                    prompt,
+                    conversation_id: currentId,
+                    document_name: attached?.name ?? "",
+                    document_text: attached?.text ?? ""
+                })
             });
             if (session !== sentWith) return; // logged out while waiting
 
             if (session === sentWith) currentId = data.conversation_id;
             loadList().catch(() => {});
+            if (spoken && session === sentWith) speak(data.response);
             await typeOut(reply, data.response);
             if (session !== sentWith) return;
             $("status").textContent = "";

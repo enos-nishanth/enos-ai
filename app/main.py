@@ -17,6 +17,8 @@ from app.services.chat_search import search_past_chats
 from app.services.memory_service import get_memories, save_memory
 from app.models.memory import Memory
 from app.schemas.chat import ChatRequest
+from app.routes.media import router as media_router
+from app.services.documents import build_prompt
 from app.routes.auth import router as auth_router
 from app.security import get_current_user
 from app.models.user import User
@@ -26,6 +28,7 @@ from app.models.message import Message
 
 app = FastAPI(title="ENOS.AI", version="0.1.0")
 app.include_router(auth_router)
+app.include_router(media_router)
 
 provider = get_provider()
 
@@ -117,15 +120,22 @@ def chat(
         owned_conversation(db, request.conversation_id, current_user.id)
         history = get_context(db, request.conversation_id)
 
+    prompt = request.prompt
+    if request.document_text:
+        prompt = build_prompt(prompt, request.document_name, request.document_text)
+
     try:
         response = provider.generate(
-            prompt=request.prompt,
+            prompt=prompt,
             history=history,
             search=lambda query: search_past_chats(
                 db, current_user.id, query, request.conversation_id
             ),
             memories=[m.content for m in get_memories(db, current_user.id)],
-            save=lambda fact: save_memory(db, current_user.id, fact),
+            # no saving while a file is attached, so its text can't plant memories
+            save=None if request.document_text else (
+                lambda fact: save_memory(db, current_user.id, fact)
+            ),
         )
     except ProviderUnavailableError:
         raise HTTPException(503, "LLM provider is temporarily unavailable")
